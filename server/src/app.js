@@ -2,6 +2,10 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const healthRoutes = require('./routes/healthRoutes');
+const authRoutes = require('./routes/authRoutes');
+const userRoutes = require('./routes/userRoutes');
+const incidentRoutes = require('./routes/incidentRoutes');
+const dashboardRoutes = require('./routes/dashboardRoutes');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
 function createApp() {
@@ -17,6 +21,10 @@ function createApp() {
   app.use(express.json({ limit: '100kb' }));
 
   app.use('/api/health', healthRoutes);
+  app.use('/api/auth', authRoutes);
+  app.use('/api/users', userRoutes);
+  app.use('/api/incidents', incidentRoutes);
+  app.use('/api/dashboard', dashboardRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
