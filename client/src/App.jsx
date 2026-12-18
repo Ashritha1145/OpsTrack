@@ -1,24 +1,46 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
-
-function PlaceholderHome() {
-  return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-      <div className="bg-white border border-slate-200 rounded-lg shadow-sm p-8 max-w-md w-full">
-        <h1 className="text-2xl font-semibold text-slate-900">OpsTrack</h1>
-        <p className="text-sm text-slate-600 mt-2">
-          IT Incident Management System — Phase 1 frontend shell initialized.
-        </p>
-      </div>
-    </div>
-  );
-}
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
+import { AdminRoute, ProtectedRoute, PublicOnlyRoute } from './routes/RouteGuards';
+import { AppLayout } from './components/layout/AppLayout';
+import { LoginPage } from './pages/LoginPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { IncidentsPage } from './pages/IncidentsPage';
+import { CreateIncidentPage } from './pages/CreateIncidentPage';
+import { IncidentDetailsPage } from './pages/IncidentDetailsPage';
+import { UsersPage } from './pages/UsersPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="*" element={<PlaceholderHome />} />
-      </Routes>
-    </BrowserRouter>
+    <ToastProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route element={<PublicOnlyRoute />}>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+            </Route>
+
+            <Route element={<ProtectedRoute />}>
+              <Route element={<AppLayout />}>
+                <Route path="/" element={<Navigate to="/dashboard" replace />} />
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/incidents" element={<IncidentsPage />} />
+                <Route path="/incidents/new" element={<CreateIncidentPage />} />
+                <Route path="/incidents/:id" element={<IncidentDetailsPage />} />
+
+                <Route element={<AdminRoute />}>
+                  <Route path="/users" element={<UsersPage />} />
+                </Route>
+              </Route>
+            </Route>
+
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ToastProvider>
   );
 }
