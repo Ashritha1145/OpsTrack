@@ -13,34 +13,16 @@ Last Updated: 2026-12-18
 - [x] Phase 2: Created `User` and `Incident` Mongoose models, auth endpoints (`/api/auth/register`, `/api/auth/login`, `/api/auth/me`), `GET /api/users`, RBAC/JWT middleware, auth rate limiter, and `server/scripts/seed.js`.
 - [x] Phase 3: Implemented incident CRUD, assignment, status lifecycle transitions, activity log entries, search/filter/pagination, and `GET /api/dashboard/stats`.
 - [x] Phase 4: Implemented React frontend (`AuthContext`, `ToastContext`, `AppLayout`, `LoginPage`, `RegisterPage`, `DashboardPage`, `IncidentsPage`, `CreateIncidentPage`, `IncidentDetailsPage`, `UsersPage`, `NotFoundPage`) and verified 5 Vitest unit tests.
-- [x] Cached isolated `MongoDB 7.0.24` test binary and verified full Jest + Supertest backend suite (`3 passed, 3 total suites | 21 passed, 21 total tests`).
-- [x] Drafted `README.md`, `docs/TEST_REPORT.md`, `docs/ARCHITECTURE.md`, `docs/API_DOCUMENTATION.md`, and `docs/INTERVIEW_GUIDE.md`.
-- [x] Phase 6: Verified `npm run seed` idempotency (`4` users, `20` incidents), completed full browser E2E verification across all user/admin workflows, and captured genuine screenshots in `docs/screenshots/`.
+- [x] Phase 5: Completed 3 genuine Code0 VS Code activities (incident validation hardening + tests, JWT/RBAC/TOCTOU security review, MongoDB queries/indexes review) and documented them in `docs/CODE0_USAGE.md` and `README.md`.
+- [x] Phase 6: Verified `npm run seed` idempotency (`4` users, `20` incidents), completed full browser E2E verification across all user/admin workflows, captured genuine screenshots in `docs/screenshots/`, and verified `24 passed` backend Jest tests (`3` suites) + `5 passed` frontend Vitest tests (`1` file).
+- [x] Phase 7: Finalized `README.md`, `docs/ARCHITECTURE.md`, `docs/API_DOCUMENTATION.md`, `docs/TEST_REPORT.md`, `docs/CODE0_USAGE.md`, and `docs/INTERVIEW_GUIDE.md`; verified production seed guard and Git hygiene.
 
-## In Progress (Phase 5: Code0 Activities & Phase 7 Finalization)
+## Pending / Optional Tasks
 
-- [ ] Perform 5 reserved Code0 VS Code review/testing activities and record real results in `docs/CODE0_USAGE.md`.
-- [ ] Sync Code0 activity summary into `README.md` and prepare final public GitHub repository push upon user approval.
+- [ ] Activities 4 & 5 in `docs/CODE0_USAGE.md` (optional — 3 genuine Code0 activities already completed).
+- [ ] Push to public GitHub repository upon user approval and remote URL configuration.
 
-### Phase 5: Code0 Activities
-- [ ] Activity 1: Review and improve incident validation middleware.
-- [ ] Activity 2: Review resource-level authorization and role-based access control.
-- [ ] Activity 3: Review MongoDB queries, filtering, and indexes.
-- [ ] Activity 4: Assist with API test implementation or debugging.
-- [ ] Activity 5: Review centralized error handling and edge cases.
+## Notes
 
-### Phase 6: Testing and Debugging
-- [ ] Write and run automated Jest + Supertest backend tests (18+ cases).
-- [ ] Write and run Vitest frontend component tests.
-- [ ] Perform manual end-to-end UI, responsive, and security checks.
-- [ ] Record actual results in `docs/TEST_REPORT.md`.
-
-### Phase 7: Documentation and Submission
-- [ ] Finalize `README.md`, `docs/ARCHITECTURE.md`, `docs/API_DOCUMENTATION.md`, `docs/INTERVIEW_GUIDE.md`, `docs/CODE0_USAGE.md`.
-- [ ] Capture screenshots in `docs/screenshots/`.
-- [ ] Verify clean setup and prepare Git commits.
-
-## Blocked / Requires User Input
-
-- **MongoDB Connection URI (`MONGODB_URI`)**: Local `mongod` is not installed in `C:\Program Files\MongoDB`; a MongoDB Atlas URI (or local MongoDB installation) is needed in `server/.env` to connect the live server and seed script.
-- **Code0 Activities**: Requires manual execution in VS Code using the Code0 extension during Phase 5.
+- **MongoDB Connection URI (`MONGODB_URI`)**: Configured locally in untracked `server/.env` (`mongodb://127.0.0.1:27017/opstrack`) for development/E2E verification; isolated Jest tests use `MongoMemoryServer`.
+- **Code0 Activities**: Completed 3 genuine reviews in VS Code and recorded results honestly in `docs/CODE0_USAGE.md`.

@@ -295,13 +295,16 @@ npm run build
 ## 16. AI Development Experience & Code0 Activities
 
 - **Antigravity:** Assisted with project scaffolding, modular Express/React architecture, Mongoose schema design, automated test setup, browser E2E verification, and documentation structure.
-- **Code0 (VS Code Extension):** Five development activities are reserved and tracked separately in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md) (validation middleware, RBAC & ownership audit, MongoDB query/index review, API test review, and centralized error handling audit).
+- **Code0 (VS Code Extension):** Three genuine review/implementation activities were performed in VS Code and logged in full in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md):
+  1. **Incident Validation Hardening:** Identified non-string `search` risk, untrimmed `assignedTo`, empty/unsupported `PATCH` payloads, missing `.toInt()` pagination normalization, and validator-layer `resolutionNotes` enforcement; updated `server/src/validators/incidentValidators.js` and added 3 regression tests in `server/tests/incidents.test.js`.
+  2. **JWT, Roles, and Incident Authorization Review:** Confirmed zero JWT or route-level RBAC flaws and surfaced two controller time-of-check/time-of-use (TOCTOU) race risks (concurrent close vs. edit and reassignment/close vs. status update), documented for future atomic-update hardening.
+  3. **MongoDB Queries and Indexes Review:** Identified missing leading `{ createdAt: -1 }` index for default admin sorting, B-tree index limitations with unanchored regex search and deep `skip` pagination, and an unused `User.role` index, documented for future query-plan optimization.
 
 ---
 
 ## 17. Testing Summary
 
-- **Backend Automated Tests (`server/npm test`):** 3 test suites passed, **21 tests passed** (`health.test.js`, `auth.test.js`, `incidents.test.js`).
+- **Backend Automated Tests (`server/npm test`):** 3 test suites passed, **24 tests passed** (`health.test.js`, `auth.test.js`, `incidents.test.js`).
 - **Frontend Automated Tests (`client/npm test`):** 1 test file passed, **5 tests passed** (`App.test.jsx`), and `vite build` succeeded (`2076 modules transformed`).
 - **Browser E2E & Seeding Verification:** Verified `npm run seed` idempotency (`4` users, `20` incidents) and tested all end-to-end UI workflows across Standard User and Administrator roles with zero console errors.
 - Full test matrix and bug log are documented in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
@@ -312,6 +315,7 @@ npm run build
 
 - **In-memory JWT storage:** Chosen over `localStorage` to protect against XSS token theft; hard browser reloads or direct address-bar navigations clear the session and require signing in again.
 - **Single-assignee model:** Incidents support one assignee at a time without multi-team watcher lists or file attachments.
+- **Concurrency & query scaling:** Controller updates do not yet use conditional atomic predicates for simultaneous admin close/reassign races, and search/pagination relies on unanchored regex + `skip` suited to small-team incident volumes.
 
 ---
 

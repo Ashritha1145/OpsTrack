@@ -8,7 +8,7 @@ Last Updated: 2026-12-18
 
 - **Command Executed:** `npm test -- --verbose` (`jest --runInBand --forceExit --verbose`) in `server/`
 - **Isolated Database:** `MongoMemoryServer` (`MongoDB 7.0.24`, collections cleared between tests)
-- **Result Summary:** **3 passed, 3 total suites | 21 passed, 21 total tests** (`46.741 s`)
+- **Result Summary:** **3 passed, 3 total suites | 24 passed, 24 total tests** (`44.279 s`)
 
 | Test Case ID | Test Scenario | Expected Result | Actual Result | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -31,8 +31,11 @@ Last Updated: 2026-12-18
 | INC-14 | Invalid status transitions, unauthorized progress/close, closed lock | Rejects skip (`400`), unassigned progress (`403`), user close (`403`), edit after closed (`400`) | Passed all assertions (`1710 ms`) | Pass |
 | INC-15 | Missing resolution notes | Rejects `Resolved` transition with empty `resolutionNotes` (`400`) | Returned `400` with resolution notes message (`1585 ms`) | Pass |
 | INC-16 | Administrator-only deletion (`DELETE /api/incidents/:id`) | Standard user gets `403`; admin gets `200`; subsequent `GET` returns `404` | Passed all assertions (`1391 ms`) | Pass |
-| INC-17 | Search, filtering, and pagination | Search + priority + category query returns exact matching slice | Passed all assertions (`1530 ms`) | Pass |
-| INC-18 | Dashboard statistics (`GET /api/dashboard/stats`) | Standard user gets `personal` scope; admin gets `global` scope with accurate counts | Passed all assertions (`1436 ms`) | Pass |
+| INC-17 | Search, filtering, and pagination | Search + priority + category query returns exact matching slice | Passed all assertions (`1238 ms`) | Pass |
+| INC-19 | Empty & unsupported incident update fields | Rejects `{}` and `{ status: "Closed" }` with `400` | Passed all assertions (`1218 ms`) | Pass |
+| INC-20 | Padded `assignedTo` ID trimming | Trims whitespace and assigns user (`200`) | Passed all assertions (`1499 ms`) | Pass |
+| INC-21 | Non-text and oversized `search` query | Rejects array `search[]` and >100-char `search` with `400` | Passed all assertions (`1308 ms`) | Pass |
+| INC-22 | Dashboard statistics (`GET /api/dashboard/stats`) | Standard user gets `personal` scope; admin gets `global` scope with accurate counts | Passed all assertions (`1343 ms`) | Pass |
 
 ---
 
@@ -83,6 +86,7 @@ Executed against the live Express API (`:5000`), Vite frontend (`:5173`), and se
 
 1. **Missing `ComSpec` in Windows shell environment during `npm install`:** Package postinstall scripts failed with `ERR_INVALID_ARG_TYPE` (`file` undefined). Fixed by setting `ComSpec=C:\Windows\System32\cmd.exe` in command execution.
 2. **Mongoose duplicate schema index warning:** `User.js` and `Incident.js` declared both `unique: true` on field definitions and explicit `schema.index(..., { unique: true })`. Removed the redundant `schema.index` lines.
+3. **Validator gaps & test assertion mismatch (Code0 Activity 1):** Code0 identified that non-string `search` query parameters could crash regex construction, `assignedTo` IDs were untrimmed, empty/unsupported PATCH payloads reached the controller, and `page`/`limit` lacked `.toInt()` normalization. Hardened `incidentValidators.js` and updated `incidents.test.js` test `15.` to match the validator `errors` array response.
 
 ---
 
@@ -91,3 +95,4 @@ Executed against the live Express API (`:5000`), Vite frontend (`:5173`), and se
 - **In-memory JWT persistence:** Tokens are stored in React memory (`AuthContext`) rather than `localStorage` for XSS protection; a full browser page reload or direct URL bar navigation clears the in-memory session and requires signing in again.
 - **No attachments or notifications:** Incident tickets store text descriptions and resolution notes only; email/Slack notifications and file uploads are out of MVP scope.
 - **Single assignee per incident:** An incident can be assigned to one engineer at a time.
+- **Concurrency & query scaling trade-offs (Code0 Activities 2 & 3):** Concurrent close/reassignment vs. edit/status updates do not use conditional atomic `findOneAndUpdate` predicates or optimistic locking; default admin `createdAt` sort and substring regex search (`$or` unanchored regex) with `skip` pagination are sufficient for small teams but would require dedicated indexes, cursor pagination, and text/Atlas search at large scale.
