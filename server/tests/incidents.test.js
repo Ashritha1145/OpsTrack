@@ -282,7 +282,13 @@ describe('Incident Management & Dashboard APIs', () => {
       .send({ status: 'Resolved', resolutionNotes: '   ' });
 
     expect(missingNotes.statusCode).toBe(400);
-    expect(missingNotes.body.message).toMatch(/resolution notes/i);
+    expect(missingNotes.body.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          message: expect.stringMatching(/resolution notes/i),
+        }),
+      ])
+    );
   });
 
   it('16. enforces administrator-only incident deletion', async () => {
@@ -326,7 +332,63 @@ describe('Incident Management & Dashboard APIs', () => {
     expect(searchRes.body.data.incidents[0].title).toContain('Firewall');
   });
 
-  it('18. calculates role-scoped and global dashboard statistics from database records', async () => {
+  it('19. rejects empty and unknown incident update fields', async () => {
+    const incident = await createSampleIncident(aliceToken);
+
+    const emptyUpdate = await request(app)
+      .patch(`/api/incidents/${incident._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({});
+
+    expect(emptyUpdate.statusCode).toBe(400);
+    expect(emptyUpdate.body.message).toBe('Invalid request data');
+
+    const unknownUpdate = await request(app)
+      .patch(`/api/incidents/${incident._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'Closed' });
+
+    expect(unknownUpdate.statusCode).toBe(400);
+    expect(unknownUpdate.body.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ message: 'Update contains unsupported incident fields' }),
+      ])
+    );
+  });
+
+  it('20. trims assigned user IDs for assignment', async () => {
+    const incident = await createSampleIncident(aliceToken);
+    const paddedId = `  ${bobUser._id.toString()}  `;
+
+    const assignRes = await request(app)
+      .patch(`/api/incidents/${incident._id}/assign`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ assignedTo: paddedId });
+
+    expect(assignRes.statusCode).toBe(200);
+    expect(assignRes.body.data.assignedTo._id).toBe(bobUser._id.toString());
+  });
+
+  it('21. rejects non-text and excessively long search query values', async () => {
+    const arraySearch = await request(app)
+      .get('/api/incidents?search[]=Firewall&search[]=Other')
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(arraySearch.statusCode).toBe(400);
+    expect(arraySearch.body.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: 'search', message: 'Search must be text' }),
+      ])
+    );
+
+    const longSearch = await request(app)
+      .get(`/api/incidents?search=${'a'.repeat(101)}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+
+    expect(longSearch.statusCode).toBe(400);
+  });
+
+  it('22. calculates role-scoped and global dashboard statistics from database records', async () => {
     await createSampleIncident(aliceToken, { priority: 'Critical', category: 'Security' });
     await createSampleIncident(bobToken, { priority: 'Low', category: 'Hardware' });
 
