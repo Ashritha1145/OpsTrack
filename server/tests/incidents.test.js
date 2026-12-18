@@ -13,19 +13,19 @@ describe('Incident Management & Dashboard APIs', () => {
   let bobUser;
 
   async function seedUsersAndTokens() {
-    const admin = await User.create({
+    adminUser = await User.create({
       name: 'Ops Admin',
       email: 'admin@test.local',
       password: 'Password123!',
       role: 'admin',
     });
-    const alice = await User.create({
+    aliceUser = await User.create({
       name: 'Alice Nair',
       email: 'alice@test.local',
       password: 'Password123!',
       role: 'user',
     });
-    const bob = await User.create({
+    bobUser = await User.create({
       name: 'Bob Kulkarni',
       email: 'bob@test.local',
       password: 'Password123!',
@@ -38,12 +38,23 @@ describe('Incident Management & Dashboard APIs', () => {
       request(app).post('/api/auth/login').send({ email: 'bob@test.local', password: 'Password123!' }),
     ]);
 
-    adminUser = admin;
-    aliceUser = alice;
-    bobUser = bob;
     adminToken = adminRes.body.data.token;
     aliceToken = aliceRes.body.data.token;
     bobToken = bobRes.body.data.token;
+  }
+
+  async function createSampleIncident(token = aliceToken, overrides = {}) {
+    const res = await request(app)
+      .post('/api/incidents')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Primary VPN concentrator unreachable',
+        description: 'Engineers cannot establish IPSec tunnels since 09:00 UTC.',
+        category: 'Network',
+        priority: 'High',
+        ...overrides,
+      });
+    return res.body.data;
   }
 
   beforeAll(async () => {
@@ -59,16 +70,16 @@ describe('Incident Management & Dashboard APIs', () => {
     await disconnectTestDB();
   });
 
-  it('creates an incident with server-enforced Open status, incidentNumber, and activity log', async () => {
+  it('7. creates an incident with server-enforced Open status, incidentNumber, and activity log', async () => {
     const res = await request(app)
       .post('/api/incidents')
       .set('Authorization', `Bearer ${aliceToken}`)
       .send({
-        title: 'Primary VPN concentrator unreachable',
-        description: 'Engineers cannot establish IPSec tunnels since 09:00 UTC.',
+        title: 'Core VPN tunnel flapping',
+        description: 'Remote users experiencing packet loss every 10 minutes.',
         category: 'Network',
         priority: 'Critical',
-        status: 'Closed', // should be ignored by server
+        status: 'Closed',
       });
 
     expect(res.statusCode).toBe(201);
@@ -80,7 +91,7 @@ describe('Incident Management & Dashboard APIs', () => {
     expect(res.body.data.activityLog[0].action).toBe('Incident Created');
   });
 
-  it('rejects invalid incident input with 400 and invalid ObjectId with 400', async () => {
+  it('8. rejects invalid incident input and malformed ObjectId with 400', async () => {
     const badCreate = await request(app)
       .post('/api/incidents')
       .set('Authorization', `Bearer ${aliceToken}`)
@@ -101,221 +112,209 @@ describe('Incident Management & Dashboard APIs', () => {
     expect(badId.statusCode).toBe(400);
   });
 
-  it('retrieves accessible incidents and enforces ownership restrictions', async () => {
-    const createRes = await request(app)
-      .post('/api/incidents')
-      .set('Authorization', `Bearer ${aliceToken}`)
-      .send({
-        title: 'Database deadlock on billing service',
-        description: 'Batch job triggered row locks on invoices table.',
-        category: 'Database',
-        priority: 'High',
-      });
+  it('9. retrieves incident details and scoped incident lists', async () => {
+    const incident = await createSampleIncident(aliceToken);
 
-    const incidentId = createRes.body.data._id;
-
-    // Reporter (Alice) can view
-    const aliceGet = await request(app)
-      .get(`/api/incidents/${incidentId}`)
+    const listRes = await request(app)
+      .get('/api/incidents')
       .set('Authorization', `Bearer ${aliceToken}`);
-    expect(aliceGet.statusCode).toBe(200);
+    expect(listRes.statusCode).toBe(200);
+    expect(listRes.body.data.incidents).toHaveLength(1);
 
-    // Unrelated user (Bob) cannot view or edit
+    const detailRes = await request(app)
+      .get(`/api/incidents/${incident._id}`)
+      .set('Authorization', `Bearer ${aliceToken}`);
+    expect(detailRes.statusCode).toBe(200);
+    expect(detailRes.body.data.incidentNumber).toBe(incident.incidentNumber);
+  });
+
+  it('10. enforces incident ownership and prevents standard users from escalating priority or editing others tickets', async () => {
+    const incident = await createSampleIncident(aliceToken);
+
     const bobGet = await request(app)
-      .get(`/api/incidents/${incidentId}`)
+      .get(`/api/incidents/${incident._id}`)
       .set('Authorization', `Bearer ${bobToken}`);
     expect(bobGet.statusCode).toBe(403);
 
     const bobPatch = await request(app)
-      .patch(`/api/incidents/${incidentId}`)
+      .patch(`/api/incidents/${incident._id}`)
       .set('Authorization', `Bearer ${bobToken}`)
-      .send({ title: 'Unauthorized title change attempt' });
+      .send({ title: 'Unauthorized title change' });
     expect(bobPatch.statusCode).toBe(403);
 
-    // Reporter cannot arbitrarily change priority
     const alicePriorityPatch = await request(app)
-      .patch(`/api/incidents/${incidentId}`)
+      .patch(`/api/incidents/${incident._id}`)
       .set('Authorization', `Bearer ${aliceToken}`)
       .send({ priority: 'Low' });
     expect(alicePriorityPatch.statusCode).toBe(403);
 
-    // Reporter can edit title/description/category while Open
     const aliceValidPatch = await request(app)
-      .patch(`/api/incidents/${incidentId}`)
+      .patch(`/api/incidents/${incident._id}`)
       .set('Authorization', `Bearer ${aliceToken}`)
-      .send({ title: 'Database deadlock on billing batch worker' });
+      .send({ title: 'Updated VPN gateway stability issue' });
     expect(aliceValidPatch.statusCode).toBe(200);
-    expect(aliceValidPatch.body.data.activityLog.length).toBe(2);
+    expect(aliceValidPatch.body.data.activityLog).toHaveLength(2);
   });
 
-  it('allows admin assignment and rejects unauthorized assignment by standard users', async () => {
-    const createRes = await request(app)
-      .post('/api/incidents')
-      .set('Authorization', `Bearer ${aliceToken}`)
-      .send({
-        title: 'Cloud NAT gateway packet loss',
-        description: 'Outbound requests timing out in us-east-1a.',
-        category: 'Cloud Infrastructure',
-        priority: 'High',
-      });
+  it('11. allows administrators to assign incidents and grants assignee access', async () => {
+    const incident = await createSampleIncident(aliceToken);
 
-    const incidentId = createRes.body.data._id;
-
-    const userAssign = await request(app)
-      .patch(`/api/incidents/${incidentId}/assign`)
-      .set('Authorization', `Bearer ${aliceToken}`)
-      .send({ assignedTo: bobUser._id.toString() });
-    expect(userAssign.statusCode).toBe(403);
-
-    const adminAssign = await request(app)
-      .patch(`/api/incidents/${incidentId}/assign`)
+    const assignRes = await request(app)
+      .patch(`/api/incidents/${incident._id}/assign`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ assignedTo: bobUser._id.toString() });
 
-    expect(adminAssign.statusCode).toBe(200);
-    expect(adminAssign.body.data.assignedTo._id).toBe(bobUser._id.toString());
+    expect(assignRes.statusCode).toBe(200);
+    expect(assignRes.body.data.assignedTo._id).toBe(bobUser._id.toString());
 
-    // Now Bob (as assignee) can retrieve the incident
     const bobGet = await request(app)
-      .get(`/api/incidents/${incidentId}`)
+      .get(`/api/incidents/${incident._id}`)
       .set('Authorization', `Bearer ${bobToken}`);
     expect(bobGet.statusCode).toBe(200);
   });
 
-  it('enforces valid status transitions, mandatory resolution notes, admin-only close, and closed lock', async () => {
-    const createRes = await request(app)
-      .post('/api/incidents')
-      .set('Authorization', `Bearer ${aliceToken}`)
-      .send({
-        title: 'SSO SAML assertion validation error',
-        description: 'IdP clock skew causing invalid signature errors.',
-        category: 'Security',
-        priority: 'Critical',
-      });
-    const incidentId = createRes.body.data._id;
+  it('12. rejects unauthorized incident assignment by standard users with 403', async () => {
+    const incident = await createSampleIncident(aliceToken);
 
+    const res = await request(app)
+      .patch(`/api/incidents/${incident._id}/assign`)
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .send({ assignedTo: bobUser._id.toString() });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body.success).toBe(false);
+  });
+
+  it('13. allows valid status transitions Open -> In Progress -> Resolved -> Closed with activity logs', async () => {
+    const incident = await createSampleIncident(aliceToken);
     await request(app)
-      .patch(`/api/incidents/${incidentId}/assign`)
+      .patch(`/api/incidents/${incident._id}/assign`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ assignedTo: bobUser._id.toString() });
 
-    // Invalid direct skip Open -> Resolved
-    const skipRes = await request(app)
-      .patch(`/api/incidents/${incidentId}/status`)
-      .set('Authorization', `Bearer ${bobToken}`)
-      .send({ status: 'Resolved', resolutionNotes: 'Skipped step' });
-    expect(skipRes.statusCode).toBe(400);
-
-    // Unassigned reporter (Alice) cannot move to In Progress
-    const aliceStart = await request(app)
-      .patch(`/api/incidents/${incidentId}/status`)
-      .set('Authorization', `Bearer ${aliceToken}`)
-      .send({ status: 'In Progress' });
-    expect(aliceStart.statusCode).toBe(403);
-
-    // Assigned user (Bob) moves Open -> In Progress
-    const bobStart = await request(app)
-      .patch(`/api/incidents/${incidentId}/status`)
+    const inProgressRes = await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
       .set('Authorization', `Bearer ${bobToken}`)
       .send({ status: 'In Progress' });
-    expect(bobStart.statusCode).toBe(200);
-    expect(bobStart.body.data.status).toBe('In Progress');
+    expect(inProgressRes.statusCode).toBe(200);
+    expect(inProgressRes.body.data.status).toBe('In Progress');
 
-    // Missing resolution notes rejected when resolving
-    const missingNotes = await request(app)
-      .patch(`/api/incidents/${incidentId}/status`)
-      .set('Authorization', `Bearer ${bobToken}`)
-      .send({ status: 'Resolved', resolutionNotes: '   ' });
-    expect(missingNotes.statusCode).toBe(400);
-
-    // Assigned user resolves with mandatory resolutionNotes
-    const bobResolve = await request(app)
-      .patch(`/api/incidents/${incidentId}/status`)
+    const resolvedRes = await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
       .set('Authorization', `Bearer ${bobToken}`)
       .send({
         status: 'Resolved',
-        resolutionNotes: 'Synchronized NTP daemon on SSO nodes and verified logins.',
+        resolutionNotes: 'Restarted IPSec daemon and verified tunnel uptime.',
       });
-    expect(bobResolve.statusCode).toBe(200);
-    expect(bobResolve.body.data.status).toBe('Resolved');
-    expect(bobResolve.body.data.resolvedAt).toBeTruthy();
+    expect(resolvedRes.statusCode).toBe(200);
+    expect(resolvedRes.body.data.status).toBe('Resolved');
+    expect(resolvedRes.body.data.resolvedAt).toBeTruthy();
 
-    // Standard user (even assigned) cannot close a resolved incident
-    const bobClose = await request(app)
-      .patch(`/api/incidents/${incidentId}/status`)
-      .set('Authorization', `Bearer ${bobToken}`)
-      .send({ status: 'Closed' });
-    expect(bobClose.statusCode).toBe(403);
-
-    // Admin closes resolved incident
-    const adminClose = await request(app)
-      .patch(`/api/incidents/${incidentId}/status`)
+    const closedRes = await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ status: 'Closed' });
-    expect(adminClose.statusCode).toBe(200);
-    expect(adminClose.body.data.status).toBe('Closed');
-
-    // Closed incident cannot be modified through normal PATCH
-    const modifyClosed = await request(app)
-      .patch(`/api/incidents/${incidentId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ title: 'Should fail on closed incident' });
-    expect(modifyClosed.statusCode).toBe(400);
+    expect(closedRes.statusCode).toBe(200);
+    expect(closedRes.body.data.status).toBe('Closed');
+    expect(closedRes.body.data.activityLog.length).toBeGreaterThanOrEqual(5);
   });
 
-  it('enforces administrator-only deletion', async () => {
-    const createRes = await request(app)
-      .post('/api/incidents')
+  it('14. rejects invalid status transitions, unauthorized progress/close, and edits on Closed incidents', async () => {
+    const incident = await createSampleIncident(aliceToken);
+    await request(app)
+      .patch(`/api/incidents/${incident._id}/assign`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ assignedTo: bobUser._id.toString() });
+
+    const skipRes = await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ status: 'Resolved', resolutionNotes: 'Skipped In Progress' });
+    expect(skipRes.statusCode).toBe(400);
+
+    const unassignedProgress = await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
       .set('Authorization', `Bearer ${aliceToken}`)
-      .send({
-        title: 'Printer spooler stuck on floor 3',
-        description: 'Print queue fails to clear stale PDF jobs.',
-        category: 'Hardware',
-        priority: 'Low',
-      });
-    const incidentId = createRes.body.data._id;
+      .send({ status: 'In Progress' });
+    expect(unassignedProgress.statusCode).toBe(403);
+
+    await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ status: 'In Progress' });
+    await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ status: 'Resolved', resolutionNotes: 'Fixed gateway route.' });
+
+    const userClose = await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ status: 'Closed' });
+    expect(userClose.statusCode).toBe(403);
+
+    await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'Closed' });
+
+    const editClosed = await request(app)
+      .patch(`/api/incidents/${incident._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ title: 'Attempt edit after closed' });
+    expect(editClosed.statusCode).toBe(400);
+  });
+
+  it('15. rejects resolving an incident when resolution notes are missing', async () => {
+    const incident = await createSampleIncident(aliceToken);
+    await request(app)
+      .patch(`/api/incidents/${incident._id}/assign`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ assignedTo: bobUser._id.toString() });
+    await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ status: 'In Progress' });
+
+    const missingNotes = await request(app)
+      .patch(`/api/incidents/${incident._id}/status`)
+      .set('Authorization', `Bearer ${bobToken}`)
+      .send({ status: 'Resolved', resolutionNotes: '   ' });
+
+    expect(missingNotes.statusCode).toBe(400);
+    expect(missingNotes.body.message).toMatch(/resolution notes/i);
+  });
+
+  it('16. enforces administrator-only incident deletion', async () => {
+    const incident = await createSampleIncident(aliceToken);
 
     const userDelete = await request(app)
-      .delete(`/api/incidents/${incidentId}`)
+      .delete(`/api/incidents/${incident._id}`)
       .set('Authorization', `Bearer ${aliceToken}`);
     expect(userDelete.statusCode).toBe(403);
 
     const adminDelete = await request(app)
-      .delete(`/api/incidents/${incidentId}`)
+      .delete(`/api/incidents/${incident._id}`)
       .set('Authorization', `Bearer ${adminToken}`);
     expect(adminDelete.statusCode).toBe(200);
 
     const afterDelete = await request(app)
-      .get(`/api/incidents/${incidentId}`)
+      .get(`/api/incidents/${incident._id}`)
       .set('Authorization', `Bearer ${adminToken}`);
     expect(afterDelete.statusCode).toBe(404);
   });
 
-  it('supports search, filtering, pagination, and role-scoped dashboard stats', async () => {
-    const inc1 = await request(app)
-      .post('/api/incidents')
-      .set('Authorization', `Bearer ${aliceToken}`)
-      .send({
-        title: 'Core Firewall packet inspection spike',
-        description: 'High CPU utilization on perimeter firewall.',
-        category: 'Security',
-        priority: 'Critical',
-      });
-
-    await request(app)
-      .post('/api/incidents')
-      .set('Authorization', `Bearer ${bobToken}`)
-      .send({
-        title: 'Laptop battery swelling report',
-        description: 'Replacement battery needed for engineering laptop.',
-        category: 'Hardware',
-        priority: 'Low',
-      });
-
-    await request(app)
-      .patch(`/api/incidents/${inc1.body.data._id}/assign`)
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ assignedTo: adminUser._id.toString() });
+  it('17. supports search, filtering, and pagination', async () => {
+    await createSampleIncident(aliceToken, {
+      title: 'Core Firewall packet inspection spike',
+      category: 'Security',
+      priority: 'Critical',
+    });
+    await createSampleIncident(bobToken, {
+      title: 'Laptop battery swelling report',
+      category: 'Hardware',
+      priority: 'Low',
+    });
 
     const searchRes = await request(app)
       .get('/api/incidents?search=Firewall&priority=Critical&category=Security&page=1&limit=5')
@@ -324,8 +323,13 @@ describe('Incident Management & Dashboard APIs', () => {
     expect(searchRes.statusCode).toBe(200);
     expect(searchRes.body.data.incidents).toHaveLength(1);
     expect(searchRes.body.data.pagination.total).toBe(1);
+    expect(searchRes.body.data.incidents[0].title).toContain('Firewall');
+  });
 
-    // Alice only sees her own 1 incident in dashboard stats
+  it('18. calculates role-scoped and global dashboard statistics from database records', async () => {
+    await createSampleIncident(aliceToken, { priority: 'Critical', category: 'Security' });
+    await createSampleIncident(bobToken, { priority: 'Low', category: 'Hardware' });
+
     const aliceStats = await request(app)
       .get('/api/dashboard/stats')
       .set('Authorization', `Bearer ${aliceToken}`);
@@ -334,7 +338,6 @@ describe('Incident Management & Dashboard APIs', () => {
     expect(aliceStats.body.data.total).toBe(1);
     expect(aliceStats.body.data.critical).toBe(1);
 
-    // Admin sees global stats (both incidents)
     const adminStats = await request(app)
       .get('/api/dashboard/stats')
       .set('Authorization', `Bearer ${adminToken}`);

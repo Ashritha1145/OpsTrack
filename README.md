@@ -278,30 +278,40 @@ npm run build
 
 ## 15. Screenshots
 
-_Screenshots will be captured in `docs/screenshots/` after live MongoDB configuration and manual UI walkthrough in Phase 6/7._
+### Sign In
+![OpsTrack Login](docs/screenshots/login.png)
+
+### Global Operations Dashboard
+![OpsTrack Dashboard](docs/screenshots/dashboard.png)
+
+### Incident List & Filtering
+![OpsTrack Incidents](docs/screenshots/incidents.png)
+
+### Incident Details & Activity Timeline
+![OpsTrack Incident Details](docs/screenshots/incident-details.png)
 
 ---
 
 ## 16. AI Development Experience & Code0 Activities
 
-- **Antigravity:** Assisted with project scaffolding, modular Express/React architecture, Mongoose schema design, automated test setup, and documentation structure.
+- **Antigravity:** Assisted with project scaffolding, modular Express/React architecture, Mongoose schema design, automated test setup, browser E2E verification, and documentation structure.
 - **Code0 (VS Code Extension):** Five development activities are reserved and tracked separately in [docs/CODE0_USAGE.md](docs/CODE0_USAGE.md) (validation middleware, RBAC & ownership audit, MongoDB query/index review, API test review, and centralized error handling audit).
 
 ---
 
 ## 17. Testing Summary
 
-- **Backend Automated Tests (`server/npm test`):** 3 test suites passed, 16 tests passed (`health.test.js`, `auth.test.js`, `incidents.test.js`).
-- **Frontend Automated Tests (`client/npm test`):** 1 test file passed, 5 tests passed (`App.test.jsx`), and `vite build` succeeded.
+- **Backend Automated Tests (`server/npm test`):** 3 test suites passed, **21 tests passed** (`health.test.js`, `auth.test.js`, `incidents.test.js`).
+- **Frontend Automated Tests (`client/npm test`):** 1 test file passed, **5 tests passed** (`App.test.jsx`), and `vite build` succeeded (`2076 modules transformed`).
+- **Browser E2E & Seeding Verification:** Verified `npm run seed` idempotency (`4` users, `20` incidents) and tested all end-to-end UI workflows across Standard User and Administrator roles with zero console errors.
 - Full test matrix and bug log are documented in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
 ---
 
 ## 18. Known Limitations
 
-- **In-memory JWT storage:** Chosen over `localStorage` to protect against XSS token theft; hard browser reloads require signing in again.
+- **In-memory JWT storage:** Chosen over `localStorage` to protect against XSS token theft; hard browser reloads or direct address-bar navigations clear the session and require signing in again.
 - **Single-assignee model:** Incidents support one assignee at a time without multi-team watcher lists or file attachments.
-- **Manual E2E walkthrough:** Pending live `MONGODB_URI` connection and seed execution.
 
 ---
 
