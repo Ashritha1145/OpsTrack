@@ -32,7 +32,10 @@ function errorHandler(err, req, res, next) {
   let message = err.message || 'Internal server error';
   let errors = err.errors;
 
-  if (err.name === 'CastError') {
+  if (err.type === 'entity.parse.failed') {
+    statusCode = 400;
+    message = 'Malformed JSON request body';
+  } else if (err.name === 'CastError') {
     statusCode = 400;
     message = `Invalid ${err.path || 'identifier'} format`;
   } else if (err.name === 'ValidationError') {
